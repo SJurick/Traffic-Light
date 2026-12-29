@@ -137,7 +137,7 @@ details.card summary{font-size:18px}
     <p class="hint">Control the light from anywhere, without Bluetooth. Fill these in once. The light's owner has the broker details and the light ID (from the Wi-Fi setup below).</p>
     <div class="form">
       <div class="two">
-        <label>Broker address<input id="nHost" type="text" autocomplete="off" placeholder="xxxx.s1.eu.hivemq.cloud"></label>
+        <label>Broker address<input id="nHost" type="text" autocomplete="off" placeholder="e.g. xxxx.ala.us-east-1.emqxsl.com"></label>
         <label>Light ID<input id="nId" type="text" autocomplete="off" placeholder="8 letters and numbers"></label>
       </div>
       <div class="two">
@@ -159,7 +159,7 @@ details.card summary{font-size:18px}
         <label>Wi-Fi password<input id="wPass" type="password" autocomplete="off"></label>
       </div>
       <div class="two">
-        <label>Broker address<input id="wHost" type="text" autocomplete="off" placeholder="xxxx.s1.eu.hivemq.cloud"></label>
+        <label>Broker address<input id="wHost" type="text" autocomplete="off" placeholder="e.g. xxxx.ala.us-east-1.emqxsl.com"></label>
         <label>Broker username<input id="wUser" type="text" autocomplete="off"></label>
       </div>
       <div class="two">
@@ -354,12 +354,15 @@ function connectNet(){
   if(rx){notice('Disconnect Bluetooth first, then connect over the internet.');return}
   if(!window.mqtt){notice('The internet connection library didn\u2019t load. Check this device is online and reload the page.');return}
   const v={};for(const k of['Host','Id','User','Pass','Pin'])v[k]=$('n'+k).value.trim();
-  v.Host=v.Host.replace(/^(wss?|mqtts?|https?):\/\//i,'').replace(/[:\/].*$/,'');
+  v.Host=v.Host.replace(/^(wss?|mqtts?|https?):\/\//i,'').replace(/\/.*$/,'');
+  // secure WebSocket port: typed as host:port, or the usual one for the broker
+  const pm=v.Host.match(/:(\d+)$/);v.Host=v.Host.replace(/:.*$/,'');
+  const wsPort=pm?pm[1]:(/emqx/i.test(v.Host)?'8084':'8884');
   if(!v.Host||!v.Id||!v.User||!v.Pass){$('netcard').open=true;$('netcard').scrollIntoView({behavior:'smooth',block:'start'});notice('Fill in the broker address, light ID, username and password under <b>Internet connection</b>.');return}
   saveNet(v);
   mqBase='trafficlight/'+v.Id.toLowerCase();mqPin=v.Pin;live=null;
   setConn('Connecting over the internet…',false);log('Connecting to '+v.Host);
-  const c=mqtt.connect('wss://'+v.Host+':8884/mqtt',{username:v.User,password:v.Pass,clientId:'remote-'+Math.random().toString(16).slice(2,10),clean:true,reconnectPeriod:5000,connectTimeout:10000});
+  const c=mqtt.connect('wss://'+v.Host+':'+wsPort+'/mqtt',{username:v.User,password:v.Pass,clientId:'remote-'+Math.random().toString(16).slice(2,10),clean:true,reconnectPeriod:5000,connectTimeout:10000});
   mq=c;setConn('Connecting over the internet…',false);
   c.on('connect',()=>{if(mq!==c)return;c.subscribe([mqBase+'/state',mqBase+'/reply',mqBase+'/online']);setConn(connLabel(),true);log('Connected over the internet');$('netcard').open=false;send('status')});
   c.on('message',(topic,payload)=>{if(mq!==c)return;const t=payload.toString();
