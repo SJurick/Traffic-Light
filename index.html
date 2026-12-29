@@ -281,15 +281,19 @@ function send(cmd,set,shown){
 }
 
 function onLine(line){
-  line=line.trim();if(!line)return;replies++;log(line,'in');let m;
-  if((m=line.match(/^Lights:\s*(on|off)/i)))S.on=m[1].toLowerCase()==='on';
-  else if(/^Lights on$/i.test(line))S.on=true;
-  else if(/^Lights off$/i.test(line))S.on=false;
-  if((m=line.match(/^Mode:\s*(cycle|flash red|flash yellow|manual)/i)))S.mode=m[1].toLowerCase();
-  if((m=line.match(/^(?:Manual:\s*)?NS (\w+), EW (\w+)/i))){S.ns=m[1].toLowerCase();S.ew=m[2].toLowerCase();if(/^Manual/i.test(line))S.mode='manual'}
-  if((m=line.match(/^Green ([\d.]+)s, yellow ([\d.]+)s, all red ([\d.]+)s/i))){S.g=+m[1];S.y=+m[2];S.a=+m[3]}
-  if((m=line.match(/^(green|yellow|allred) = ([\d.]+)s/i))){S[{green:'g',yellow:'y',allred:'a'}[m[1].toLowerCase()]]=+m[2]}
-  if(/^Back to defaults/i.test(line))Object.assign(S,{mode:'cycle',g:20,y:3,a:1.5,on:true,t0:Date.now()});
+  line=line.trim();if(!line)return;replies++;log(line,'in');let m;const u={};
+  if((m=line.match(/^Lights:\s*(on|off)/i)))u.on=m[1].toLowerCase()==='on';
+  else if(/^Lights on$/i.test(line))u.on=true;
+  else if(/^Lights off$/i.test(line))u.on=false;
+  if((m=line.match(/^Mode:\s*(cycle|flash red|flash yellow|manual)/i)))u.mode=m[1].toLowerCase();
+  if((m=line.match(/^(?:Manual:\s*)?NS (\w+), EW (\w+)/i))){u.ns=m[1].toLowerCase();u.ew=m[2].toLowerCase();if(/^Manual/i.test(line))u.mode='manual'}
+  if((m=line.match(/^Green ([\d.]+)s, yellow ([\d.]+)s, all red ([\d.]+)s/i))){u.g=+m[1];u.y=+m[2];u.a=+m[3]}
+  if((m=line.match(/^(green|yellow|allred) = ([\d.]+)s/i))){u[{green:'g',yellow:'y',allred:'a'}[m[1].toLowerCase()]]=+m[2]}
+  if(/^Back to defaults/i.test(line))Object.assign(u,{mode:'cycle',g:20,y:3,a:1.5,on:true});
+  // a reply to an earlier command (e.g. the first half of All green) mustn't undo what we just asked for
+  const hold=pending&&Date.now()<pending.until?pending.set:{};
+  for(const k in u)if(!(k in hold))S[k]=u[k];
+  if(/^Back to defaults/i.test(line)&&!('mode' in hold))S.t0=Date.now();
   if(/^Wrong PIN/i.test(line))notice('The light says the <b>PIN</b> is wrong. Check it under Internet connection.');
   if((m=line.match(/^Light ID:\s*([0-9a-f]{8})/i))){if(!$('nId').value)$('nId').value=m[1];log('Use this light ID in Internet connection: '+m[1])}
   if(online())setConn(connLabel(),true);render();
