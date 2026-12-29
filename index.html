@@ -133,7 +133,7 @@ summary{font-weight:800;cursor:pointer;min-height:32px}
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e',STU='6e400004-b5a3-f393-e0a9-e50e24dcca9e';
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder(),dec=new TextDecoder();
-let pending=null,dev=null,rx=null,st=null,queue=Promise.resolve(),buf='',replies=0,live=null,lastLive=0,poll=null;
+let reading=false,notifOK=false,pending=null,dev=null,rx=null,st=null,queue=Promise.resolve(),buf='',replies=0,live=null,lastLive=0,poll=null;
 const CMAP={r:'red',y:'yellow',g:'green',o:'off'},MMAP={c:'cycle',R:'flash red',Y:'flash yellow',m:'manual'};
 const S={on:true,mode:'cycle',ns:'red',ew:'red',g:20,y:3,a:1.5,t0:Date.now()};
 
@@ -169,7 +169,10 @@ function render(){
 }
 
 function faces(){
-  if(live&&rx)return[live.ns,live.ew];
+  if(live&&rx){
+    if(live.mode==='flash red'||live.mode==='flash yellow'){const c=Math.floor(Date.now()/700)%2?'off':live.ns;return[c,c]}
+    return[live.ns,live.ew];
+  }
   if(!S.on)return['off','off'];
   const t=Date.now();
   if(S.mode==='flash red'||S.mode==='flash yellow'){const c=Math.floor(t/700)%2?'off':S.mode.split(' ')[1];return[c,c]}
@@ -193,13 +196,15 @@ function setConn(text,connected){$('state').innerHTML='';const s=document.create
 
 async function write(text){
   const data=enc.encode(text);
+  const fast=rx.properties&&rx.properties.writeWithoutResponse&&rx.writeValueWithoutResponse;
   for(let i=0;i<data.length;i+=20){const part=data.slice(i,i+20);
-    if(rx.writeValueWithResponse)await rx.writeValueWithResponse(part);else await rx.writeValue(part);}
+    if(fast)await rx.writeValueWithoutResponse(part);
+    else if(rx.writeValueWithResponse)await rx.writeValueWithResponse(part);else await rx.writeValue(part);}
 }
 function send(cmd,set){
   // remember what we just asked for, so a live update sent before the light acted on it
   // doesn't flip the buttons back for a moment
-  if(set)pending={set:{...(pending&&Date.now()<pending.until?pending.set:{}),...set},until:Date.now()+2500};
+  if(set)pending={set:{...(pending&&Date.now()<pending.until?pending.set:{}),...set},until:Date.now()+6000};
   if(set)Object.assign(S,set);
   if(set&&('mode' in set||'g' in set||'y' in set||'a' in set))S.t0=Date.now();
   render();
@@ -224,7 +229,7 @@ function onState(dv){
   const t=dec.decode(dv).trim(),m=t.match(/^([rygo])([rygo])([01])([cRYm])\|([\d.]+)\|([\d.]+)\|([\d.]+)/);
   if(!m)return;
   const first=!live;
-  live={ns:CMAP[m[1]],ew:CMAP[m[2]]};lastLive=Date.now();
+  live={ns:CMAP[m[1]],ew:CMAP[m[2]],mode:m[3]==='1'?MMAP[m[4]]:'off'};lastLive=Date.now();
   const inc={on:m[3]==='1',mode:MMAP[m[4]],g:+m[5],y:+m[6],a:+m[7]};
   if(inc.mode==='manual'){inc.ns=live.ns;inc.ew=live.ew}
   if(pending&&(Date.now()>pending.until||Object.keys(pending.set).every(k=>!(k in inc)||Math.abs(inc[k]-pending.set[k])<0.05||inc[k]===pending.set[k])))pending=null;
@@ -253,9 +258,10 @@ async function connect(){
     try{
       st=await svc.getCharacteristic(STU);
       onState(await st.readValue());
-      try{await st.startNotifications();st.addEventListener('characteristicvaluechanged',e=>onState(e.target.value))}catch(err){log('Live updates by polling: '+err.message)}
+      notifOK=false;try{await st.startNotifications();st.addEventListener('characteristicvaluechanged',e=>onState(e.target.value));notifOK=true}catch(err){log('Live updates by polling: '+err.message)}
       clearInterval(poll);
-      poll=setInterval(()=>{if(st&&rx&&Date.now()-lastLive>1500)queue=queue.then(()=>st.readValue()).then(onState).catch(()=>{})},1000);
+      // only ask for the state when no update has come for a while, and never stack up reads
+      poll=setInterval(()=>{if(st&&rx&&!reading&&Date.now()-lastLive>(notifOK?5000:1500)){reading=true;queue=queue.then(()=>st.readValue()).then(onState).catch(()=>{}).finally(()=>{reading=false})}},1000);
     }catch(err){st=null;log('This sketch has no live view; upload the latest traffic_light_ble.ino for it.')}
     replies=0;setConn('Connected to '+(dev.name||'Traffic Light'),true);log('Connected');
     send('status');
