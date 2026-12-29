@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic light remote</title>
+<meta name="claude:search" content="A Bluetooth remote control for a homemade four-way traffic light. Connect from Chrome or Edge, then tap big buttons to switch between the normal cycle, flashing red or yellow and manual colors, and drag sliders to set the green, yellow and all-red times. A drawing of the signal heads shows which lamps are lit on the real light, live, beside a log of its replies.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ecebe6,#16181b);--panel:light-dark(#ffffff,#202327);--ink:light-dark(#17191c,#eceae4);--mute:light-dark(#5b5f66,#a3a7ad);--line:light-dark(#d6d4cc,#33373d);--cast:#23402f;--cast2:#2f5540;--amber:#f2a900;--red:#e0301e;--yel:#ffb000;--grn:#1fd36b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:16px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin-bottom:12px}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
+.conn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#state{font-size:14px;color:var(--mute)}
+#state b{color:var(--ink)}
+#connect{background:var(--amber);color:#1b1400;border:0;border-radius:10px;padding:0 20px;min-height:48px;font-weight:800}
+#notice{display:none;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--red);border-radius:8px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+</style>
+<header>
+  <h1>Traffic light remote</h1>
+  <div class="conn">
+    <span id="state">Not connected</span>
+    <button id="connect" type="button">Connect</button>
+  </div>
+</header>
+<div id="notice" role="alert"></div>
+
+<style>
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.stage{background:var(--cast);border-radius:16px;padding:22px 16px 16px;color:#eef3ee;position:relative;overflow:hidden}
+.stage::after{content:"";position:absolute;inset:auto 0 0 0;height:38%;background:linear-gradient(transparent,rgba(0,0,0,.25))}
+.heads{display:flex;justify-content:center;gap:clamp(16px,6vw,48px);position:relative;z-index:1}
+.head{display:flex;flex-direction:column;align-items:center;gap:10px}
+.box{background:var(--cast2);border:2px solid #1a3024;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.08)}
+.lamp{width:clamp(58px,17vw,84px);aspect-ratio:1;border-radius:50%;background:#111;border:5px solid #1a3024;position:relative;transition:background .2s,box-shadow .2s}
+.lamp::before{content:"";position:absolute;left:-10px;right:-10px;top:-12px;height:45%;border:4px solid #1a3024;border-bottom:0;border-radius:50% 50% 0 0/100% 100% 0 0}
+.lamp.r.on{background:radial-gradient(circle at 40% 35%,#ff8a7a,var(--red) 60%);box-shadow:0 0 28px 6px rgba(224,48,30,.55)}
+.lamp.y.on{background:radial-gradient(circle at 40% 35%,#ffe08a,var(--yel) 60%);box-shadow:0 0 28px 6px rgba(255,176,0,.5)}
+.lamp.g.on{background:radial-gradient(circle at 40% 35%,#9dffc6,var(--grn) 60%);box-shadow:0 0 28px 6px rgba(31,211,107,.5)}
+.lamp.r{background:#3a1512}.lamp.y{background:#3a2a08}.lamp.g{background:#0f3020}
+.head span{font-weight:600;font-size:15px;letter-spacing:.01em}
+.readout{position:relative;z-index:1;text-align:center;margin-top:14px;font-size:15px;color:#cfe0d4}
+.readout b{color:#fff}
+.sample{position:relative;z-index:1;text-align:center;font-size:13px;color:#a9c2b1;margin-top:4px}
+</style>
+<div class="layout">
+<section class="stage" aria-label="What the light is set to">
+  <div class="heads">
+    <div class="head"><div class="box"><div class="lamp r" id="nsR"></div><div class="lamp y" id="nsY"></div><div class="lamp g" id="nsG"></div></div><span>North–south</span></div>
+    <div class="head"><div class="box"><div class="lamp r" id="ewR"></div><div class="lamp y" id="ewY"></div><div class="lamp g" id="ewG"></div></div><span>East–west</span></div>
+  </div>
+  <div class="readout" id="readout"><b>Cycle</b> · green 20 s · yellow 3 s · all red 1.5 s</div>
+  <div class="sample" id="sample">Preview of the settings, not live from the light</div>
+</section>
+
+<style>
+.controls{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:18px;margin:0 0 12px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.btn{min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;padding:8px 10px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn:active{transform:translateY(1px)}
+.btn.sel{background:var(--amber);color:#1b1400;border-color:var(--amber)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.dr{background:var(--red)}.dy{background:var(--yel)}.dg{background:var(--grn)}.dk{background:#555}
+.man{display:grid;grid-template-columns:7.5em repeat(4,minmax(0,1fr));gap:8px;align-items:center}
+.man .lbl{font-weight:600;font-size:15px}
+.man .btn{min-height:48px}
+@media(max-width:420px){.man{grid-template-columns:repeat(4,minmax(0,1fr))}.man .lbl{grid-column:1/-1}}
+</style>
+<div class="controls">
+  <section class="card">
+    <h2>Mode</h2>
+    <div class="grid" id="modes"></div>
+  </section>
+
+  <section class="card">
+    <h2>Manual colors</h2>
+    <div class="man" id="manual"></div>
+  </section>
+
+<style>
+.slider{display:grid;grid-template-columns:6.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin-bottom:10px}
+.slider label{font-weight:600}
+.slider output{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.row .btn{flex:1 1 140px}
+</style>
+  <section class="card">
+    <h2>Timings</h2>
+    <div class="slider"><label for="tg">Green</label><input id="tg" type="range" min="2" max="60" step="1" value="20"><output id="tgv">20 s</output></div>
+    <div class="slider"><label for="ty">Yellow</label><input id="ty" type="range" min="1" max="10" step="0.5" value="3"><output id="tyv">3 s</output></div>
+    <div class="slider"><label for="ta">All red</label><input id="ta" type="range" min="0" max="5" step="0.5" value="1.5"><output id="tav">1.5 s</output></div>
+    <div class="row">
+      <button class="btn" type="button" id="reset">Reset to defaults</button>
+      <button class="btn" type="button" id="status">Ask for status</button>
+    </div>
+  </section>
+
+<style>
+details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+summary{font-weight:800;cursor:pointer;min-height:32px}
+#log{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:220px;overflow:auto;margin:8px 0 0;white-space:pre-wrap;color:var(--mute)}
+#log .in{color:var(--ink)}
+</style>
+  <details>
+    <summary>Messages</summary>
+    <div id="log"></div>
+  </details>
+</div>
+</div>
+</main>
+
+<script>
+{
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e',STU='6e400004-b5a3-f393-e0a9-e50e24dcca9e';
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder(),dec=new TextDecoder();
+let dev=null,rx=null,st=null,queue=Promise.resolve(),buf='',replies=0,live=null,lastLive=0,poll=null;
+const CMAP={r:'red',y:'yellow',g:'green',o:'off'},MMAP={c:'cycle',R:'flash red',Y:'flash yellow',m:'manual'};
+const S={on:true,mode:'cycle',ns:'red',ew:'red',g:20,y:3,a:1.5,t0:Date.now()};
+
+const MODES=[
+  {label:'Cycle',cmd:'cycle',set:{mode:'cycle'},dots:['dr','dy','dg']},
+  {label:'Flash red',cmd:'flash red',set:{mode:'flash red'},dots:['dr']},
+  {label:'Flash yellow',cmd:'flash yellow',set:{mode:'flash yellow'},dots:['dy']},
+  {label:'All red',cmd:'all red',set:{mode:'manual',ns:'red',ew:'red'},dots:['dr']},
+  {label:'NS go',cmd:'ns go',set:{mode:'manual',ns:'green',ew:'red'},dots:['dg']},
+  {label:'EW go',cmd:'ew go',set:{mode:'manual',ns:'red',ew:'green'},dots:['dg']},
+  {label:'Lights on/off',cmd:'toggle',toggle:true,dots:['dk']}
+];
+$('modes').innerHTML=MODES.map((m,i)=>`<button class="btn" type="button" data-i="${i}">${m.dots.map(d=>`<span class="dot ${d}"></span>`).join('')}${m.label}</button>`).join('');
+
+const COLORS=[['red','dr'],['yellow','dy'],['green','dg'],['off','dk']];
+$('manual').innerHTML=['ns','ew'].map(d=>`<span class="lbl">${d==='ns'?'North–south':'East–west'}</span>`+COLORS.map(([c,k])=>`<button class="btn" type="button" data-d="${d}" data-c="${c}" aria-label="${d==='ns'?'North–south':'East–west'} ${c}"><span class="dot ${k}"></span>${c[0].toUpperCase()+c.slice(1)}</button>`).join('')).join('');
+
+function log(text,cls){const el=document.createElement('div');if(cls)el.className=cls;el.textContent=text;$('log').append(el);$('log').scrollTop=1e9}
+function notice(html){const n=$('notice');n.innerHTML=html;n.style.display=html?'block':'none'}
+function fmt(v){return (Math.round(v*10)/10)+' s'}
+
+function render(){
+  for(const b of $('modes').children){const m=MODES[b.dataset.i];
+    let sel=false;
+    if(m.toggle)sel=!S.on;
+    else if(m.set.mode!=='manual')sel=S.on&&S.mode===m.set.mode;
+    else sel=S.on&&S.mode==='manual'&&S.ns===m.set.ns&&S.ew===m.set.ew;
+    b.classList.toggle('sel',sel);if(m.toggle)b.lastChild.textContent=S.on?'Lights on/off':'Lights are off';}
+  for(const b of $('manual').querySelectorAll('button'))b.classList.toggle('sel',S.on&&S.mode==='manual'&&S[b.dataset.d]===b.dataset.c);
+  for(const[k,v]of[['tg',S.g],['ty',S.y],['ta',S.a]]){if(document.activeElement!==$(k))$(k).value=v;$(k+'v').textContent=fmt(+$(k).value)}
+  const name=S.mode==='manual'?`Manual · NS ${S.ns} · EW ${S.ew}`:S.mode[0].toUpperCase()+S.mode.slice(1);
+  $('readout').innerHTML='';const b=document.createElement('b');b.textContent=S.on?name:'Lights off';$('readout').append(b,document.createTextNode(` · green ${fmt(S.g)} · yellow ${fmt(S.y)} · all red ${fmt(S.a)}`));
+}
+
+function faces(){
+  if(live&&rx)return[live.ns,live.ew];
+  if(!S.on)return['off','off'];
+  const t=Date.now();
+  if(S.mode==='flash red'||S.mode==='flash yellow'){const c=Math.floor(t/700)%2?'off':S.mode.split(' ')[1];return[c,c]}
+  if(S.mode==='manual')return[S.ns,S.ew];
+  const P=[['green','red',S.g],['yellow','red',S.y],['red','red',S.a],['red','green',S.g],['red','yellow',S.y],['red','red',S.a]];
+  const total=P.reduce((s,p)=>s+p[2],0)*1000||1;let x=(t-S.t0+P[0][2]*0)%total;
+  // the light restarts from the first all-red, so start the preview there too
+  x=(x+(S.g+S.y)*1000)%total;
+  for(const p of P){if(x<p[2]*1000)return[p[0],p[1]];x-=p[2]*1000}
+  return['red','red'];
+}
+function draw(){const[n,e]=faces();for(const[d,c]of[['ns',n],['ew',e]])for(const[k,cc]of[['R','red'],['Y','yellow'],['G','green']])$(d+k).classList.toggle('on',c===cc)}
+setInterval(draw,100);
+
+function liveNote(connected){
+  if(connected&&live)return'Live from the light';
+  if(connected)return replies?'Shows the light\u2019s settings; the cycle animation is a preview, not in sync':'Shows what you\u2019ve sent; the cycle animation is a preview, not in sync';
+  return'Preview of the settings, not live from the light';
+}
+function setConn(text,connected){$('state').innerHTML='';const s=document.createElement('span');s.textContent=text;if(connected){const b=document.createElement('b');b.textContent=text;$('state').append(b)}else $('state').append(s);$('connect').textContent=connected?'Disconnect':'Connect';$('sample').textContent=liveNote(connected)}
+
+async function write(text){
+  const data=enc.encode(text);
+  for(let i=0;i<data.length;i+=20){const part=data.slice(i,i+20);
+    if(rx.writeValueWithResponse)await rx.writeValueWithResponse(part);else await rx.writeValue(part);}
+}
+function send(cmd,set){
+  if(set)Object.assign(S,set);
+  if(set&&('mode' in set||'g' in set||'y' in set||'a' in set))S.t0=Date.now();
+  render();
+  if(!rx){log('(not connected) '+cmd);notice(dev?'':'Tap <b>Connect</b> first, then pick <b>Traffic Light</b> from the list.');return}
+  log('> '+cmd);
+  queue=queue.then(()=>write(cmd+'\n')).catch(err=>{log('Send failed: '+err.message)});
+}
+
+function onLine(line){
+  line=line.trim();if(!line)return;replies++;log(line,'in');let m;
+  if((m=line.match(/^Lights:\s*(on|off)/i)))S.on=m[1].toLowerCase()==='on';
+  else if(/^Lights on$/i.test(line))S.on=true;
+  else if(/^Lights off$/i.test(line))S.on=false;
+  if((m=line.match(/^Mode:\s*(cycle|flash red|flash yellow|manual)/i)))S.mode=m[1].toLowerCase();
+  if((m=line.match(/^(?:Manual:\s*)?NS (\w+), EW (\w+)/i))){S.ns=m[1].toLowerCase();S.ew=m[2].toLowerCase();if(/^Manual/i.test(line))S.mode='manual'}
+  if((m=line.match(/^Green ([\d.]+)s, yellow ([\d.]+)s, all red ([\d.]+)s/i))){S.g=+m[1];S.y=+m[2];S.a=+m[3]}
+  if((m=line.match(/^(green|yellow|allred) = ([\d.]+)s/i))){S[{green:'g',yellow:'y',allred:'a'}[m[1].toLowerCase()]]=+m[2]}
+  if(/^Back to defaults/i.test(line))Object.assign(S,{mode:'cycle',g:20,y:3,a:1.5,on:true,t0:Date.now()});
+  setConn('Connected to '+(dev?.name||'Traffic Light'),true);render();
+}
+function onState(dv){
+  const t=dec.decode(dv).trim(),m=t.match(/^([rygo])([rygo])([01])([cRYm])\|([\d.]+)\|([\d.]+)\|([\d.]+)/);
+  if(!m)return;
+  const first=!live;
+  live={ns:CMAP[m[1]],ew:CMAP[m[2]]};lastLive=Date.now();
+  S.on=m[3]==='1';S.mode=MMAP[m[4]];S.g=+m[5];S.y=+m[6];S.a=+m[7];
+  if(S.mode==='manual'){S.ns=live.ns;S.ew=live.ew}
+  if(first)setConn('Connected to '+(dev?.name||'Traffic Light'),true);
+  render();draw();
+}
+function onData(e){buf+=dec.decode(e.target.value);let i;while((i=buf.indexOf('\n'))>=0){onLine(buf.slice(0,i));buf=buf.slice(i+1)}}
+
+function disconnected(){rx=null;st=null;live=null;clearInterval(poll);setConn('Disconnected',false);log('Disconnected')}
+
+async function connect(){
+  notice('');
+  if(!navigator.bluetooth){notice('This browser can\u2019t use Bluetooth. Open this page in <b>Chrome</b> or <b>Edge</b> on Android, Windows, Mac or ChromeOS. iPhone browsers don\u2019t support it.');return}
+  try{
+    setConn('Choosing…',false);
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{name:'Traffic Light'}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',disconnected);
+    setConn('Connecting…',false);
+    const srv=await dev.gatt.connect();
+    const svc=await srv.getPrimaryService(SVC);
+    rx=await svc.getCharacteristic(RXU);
+    const tx=await svc.getCharacteristic(TXU);
+    try{await tx.startNotifications();tx.addEventListener('characteristicvaluechanged',onData)}catch(err){log('Replies unavailable: '+err.message)}
+    live=null;
+    try{
+      st=await svc.getCharacteristic(STU);
+      onState(await st.readValue());
+      try{await st.startNotifications();st.addEventListener('characteristicvaluechanged',e=>onState(e.target.value))}catch(err){log('Live updates by polling: '+err.message)}
+      clearInterval(poll);
+      poll=setInterval(()=>{if(st&&rx&&Date.now()-lastLive>1500)queue=queue.then(()=>st.readValue()).then(onState).catch(()=>{})},1000);
+    }catch(err){st=null;log('This sketch has no live view; upload the latest traffic_light_ble.ino for it.')}
+    replies=0;setConn('Connected to '+(dev.name||'Traffic Light'),true);log('Connected');
+    send('status');
+    setTimeout(()=>{if(rx&&!replies)log('No reply from the light yet. Commands still go through; the display shows what you\u2019ve sent.')},3000);
+  }catch(err){
+    rx=null;setConn('Not connected',false);
+    if(err.name==='NotFoundError'&&/cancel/i.test(err.message))return;
+    if(err.name==='SecurityError'||/permission|policy|allowed|disabled/i.test(err.message))
+      notice('Bluetooth is blocked in this view. Open the page in its own browser tab, or host the file on an https site, and connect from there.');
+    else notice('Couldn\u2019t connect: '+err.message.replace(/[<>&]/g,''));
+    log('Connect failed: '+err.name+' '+err.message);
+  }
+}
+$('connect').addEventListener('click',()=>{if(dev&&dev.gatt.connected){dev.gatt.disconnect()}else connect()});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=MODES[b.dataset.i];
+  if(m.toggle){S.on=!S.on;send('toggle')}else{if(!S.on){S.on=true;send('on')}send(m.cmd,m.set)}});
+$('manual').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset.d,c=b.dataset.c;
+  const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}if(!S.on){S.on=true;send('on')}send(d+' '+c,set)});
+for(const[k,cmd,key]of[['tg','green','g'],['ty','yellow','y'],['ta','allred','a']]){
+  $(k).addEventListener('input',()=>{$(k+'v').textContent=fmt(+$(k).value)});
+  $(k).addEventListener('change',()=>send(cmd+' '+$(k).value,{[key]:+$(k).value}));
+}
+$('reset').addEventListener('click',()=>send('reset',{mode:'cycle',g:20,y:3,a:1.5,on:true}));
+$('status').addEventListener('click',()=>send('status'));
+render();draw();
+}
+</script>
+</body>
+</html>
