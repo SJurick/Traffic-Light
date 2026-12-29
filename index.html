@@ -133,7 +133,7 @@ summary{font-weight:800;cursor:pointer;min-height:32px}
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e',STU='6e400004-b5a3-f393-e0a9-e50e24dcca9e';
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder(),dec=new TextDecoder();
-let dev=null,rx=null,st=null,queue=Promise.resolve(),buf='',replies=0,live=null,lastLive=0,poll=null;
+let pending=null,dev=null,rx=null,st=null,queue=Promise.resolve(),buf='',replies=0,live=null,lastLive=0,poll=null;
 const CMAP={r:'red',y:'yellow',g:'green',o:'off'},MMAP={c:'cycle',R:'flash red',Y:'flash yellow',m:'manual'};
 const S={on:true,mode:'cycle',ns:'red',ew:'red',g:20,y:3,a:1.5,t0:Date.now()};
 
@@ -197,6 +197,9 @@ async function write(text){
     if(rx.writeValueWithResponse)await rx.writeValueWithResponse(part);else await rx.writeValue(part);}
 }
 function send(cmd,set){
+  // remember what we just asked for, so a live update sent before the light acted on it
+  // doesn't flip the buttons back for a moment
+  if(set)pending={set:{...(pending&&Date.now()<pending.until?pending.set:{}),...set},until:Date.now()+2500};
   if(set)Object.assign(S,set);
   if(set&&('mode' in set||'g' in set||'y' in set||'a' in set))S.t0=Date.now();
   render();
@@ -222,8 +225,10 @@ function onState(dv){
   if(!m)return;
   const first=!live;
   live={ns:CMAP[m[1]],ew:CMAP[m[2]]};lastLive=Date.now();
-  S.on=m[3]==='1';S.mode=MMAP[m[4]];S.g=+m[5];S.y=+m[6];S.a=+m[7];
-  if(S.mode==='manual'){S.ns=live.ns;S.ew=live.ew}
+  const inc={on:m[3]==='1',mode:MMAP[m[4]],g:+m[5],y:+m[6],a:+m[7]};
+  if(inc.mode==='manual'){inc.ns=live.ns;inc.ew=live.ew}
+  if(pending&&(Date.now()>pending.until||Object.keys(pending.set).every(k=>!(k in inc)||Math.abs(inc[k]-pending.set[k])<0.05||inc[k]===pending.set[k])))pending=null;
+  for(const k in inc)if(!pending||!(k in pending.set))S[k]=inc[k];
   if(first)setConn('Connected to '+(dev?.name||'Traffic Light'),true);
   render();draw();
 }
@@ -266,9 +271,9 @@ async function connect(){
 }
 $('connect').addEventListener('click',()=>{if(dev&&dev.gatt.connected){dev.gatt.disconnect()}else connect()});
 $('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=MODES[b.dataset.i];
-  if(m.toggle){S.on=!S.on;send('toggle')}else{if(!S.on){S.on=true;send('on')}send(m.cmd,m.set)}});
+  if(m.toggle){send('toggle',{on:!S.on})}else{if(!S.on)send('on',{on:true});send(m.cmd,m.set)}});
 $('manual').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset.d,c=b.dataset.c;
-  const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}if(!S.on){S.on=true;send('on')}send(d+' '+c,set)});
+  const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}if(!S.on)send('on',{on:true});send(d+' '+c,set)});
 for(const[k,cmd,key]of[['tg','green','g'],['ty','yellow','y'],['ta','allred','a']]){
   $(k).addEventListener('input',()=>{$(k+'v').textContent=fmt(+$(k).value)});
   $(k).addEventListener('change',()=>send(cmd+' '+$(k).value,{[key]:+$(k).value}));
