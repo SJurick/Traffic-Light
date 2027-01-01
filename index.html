@@ -204,8 +204,8 @@ const MODES=[
   {label:'Flash red',cmd:'flash red',set:{mode:'flash red'},dots:['dr']},
   {label:'Flash yellow',cmd:'flash yellow',set:{mode:'flash yellow'},dots:['dy']},
   {label:'All red',cmd:'all red',set:{mode:'manual',ns:'red',ew:'red'},dots:['dr']},
-  {label:'All green',cmds:['ns green','ew green'],set:{mode:'manual',ns:'green',ew:'green'},dots:['dg']},
-  {label:'All yellow',wide:true,cmds:['ns yellow','ew yellow'],set:{mode:'manual',ns:'yellow',ew:'yellow'},dots:['dy']},
+  {label:'All green',cmd:'all green',set:{mode:'manual',ns:'green',ew:'green'},dots:['dg']},
+  {label:'All yellow',wide:true,cmd:'all yellow',set:{mode:'manual',ns:'yellow',ew:'yellow'},dots:['dy']},
   {label:'NS go',cmd:'ns go',set:{mode:'manual',ns:'green',ew:'red'},dots:['dg']},
   {label:'EW go',cmd:'ew go',set:{mode:'manual',ns:'red',ew:'green'},dots:['dg']}
 ];
@@ -407,10 +407,11 @@ $('wGo').addEventListener('click',()=>{
   setTimeout(()=>{if(rx)send('wifi')},10000);
 });
 $('wStat').addEventListener('click',()=>send('wifi'));
+// one command per tap, and set the mode before turning the lights on, so no in-between lamps show
 $('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=MODES[b.dataset.i];
-  if(m.off){send(m.cmd,m.set)}else{if(!S.on)send('on',{on:true});for(const c of m.cmds||[m.cmd])send(c,m.set)}});
+  if(m.off){send(m.cmd,m.set)}else{const wasOff=!S.on;send(m.cmd,m.set);if(wasOff)send('on',{on:true})}});
 $('manual').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset.d,c=b.dataset.c;
-  const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}if(!S.on)send('on',{on:true});send(d+' '+c,set)});
+  const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}const wasOff=!S.on;send(d+' '+c,set);if(wasOff)send('on',{on:true})});
 for(const[k,cmd,key]of[['tg','green','g'],['ty','yellow','y'],['ta','allred','a']]){
   $(k).addEventListener('input',()=>{$(k+'v').textContent=fmt(+$(k).value)});
   $(k).addEventListener('change',()=>send(cmd+' '+$(k).value,{[key]:+$(k).value}));
