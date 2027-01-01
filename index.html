@@ -93,10 +93,10 @@ h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
     <div class="grid two" id="modes"></div>
   </section>
 
-  <section class="card">
-    <h2>Manual colors</h2>
+  <details class="card">
+    <summary>Manual colors</summary>
     <div class="man" id="manual"></div>
-  </section>
+  </details>
 
 <style>
 .slider{display:grid;grid-template-columns:6.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin-bottom:10px}
@@ -106,8 +106,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .row .btn{flex:1 1 140px}
 </style>
-  <section class="card">
-    <h2>Timings</h2>
+  <details class="card">
+    <summary>Timings</summary>
     <div class="slider"><label for="tg">Green</label><input id="tg" type="range" min="2" max="60" step="1" value="20"><output id="tgv">20 s</output></div>
     <div class="slider"><label for="ty">Yellow</label><input id="ty" type="range" min="1" max="10" step="0.5" value="3"><output id="tyv">3 s</output></div>
     <div class="slider"><label for="ta">All red</label><input id="ta" type="range" min="0" max="5" step="0.5" value="1.5"><output id="tav">1.5 s</output></div>
@@ -115,7 +115,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
       <button class="btn" type="button" id="reset">Reset to defaults</button>
       <button class="btn" type="button" id="status">Ask for status</button>
     </div>
-  </section>
+  </details>
 
 <style>
 details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
@@ -132,6 +132,7 @@ summary{font-weight:800;cursor:pointer;min-height:32px}
 .form .chk{display:flex;align-items:center;gap:8px;font-weight:400}
 .chk input{width:22px;height:22px;accent-color:var(--amber)}
 details.card summary{font-size:18px}
+summary+div{margin-top:10px}
 </style>
   <details class="card" id="netcard">
     <summary>Internet connection</summary>
@@ -192,7 +193,7 @@ let reading=false,notifOK=false,pending=null,dev=null,rx=null,st=null,queue=Prom
 let mq=null,mqBase='',mqPin='';
 const online=()=>!!rx||!!(mq&&mq.connected);
 const connLabel=()=>rx?'Connected to '+(dev?.name||'Traffic Light'):'Connected over the internet';
-const CMAP={r:'red',y:'yellow',g:'green',o:'off'},MMAP={c:'cycle',R:'flash red',Y:'flash yellow',m:'manual'};
+const CMAP={r:'red',y:'yellow',g:'green',o:'off',a:'all'},MMAP={c:'cycle',R:'flash red',Y:'flash yellow',m:'manual'};
 const S={on:true,mode:'cycle',ns:'red',ew:'red',g:20,y:3,a:1.5,t0:Date.now()};
 
 const MODES=[
@@ -202,6 +203,8 @@ const MODES=[
   {label:'Flash yellow',cmd:'flash yellow',set:{mode:'flash yellow'},dots:['dy']},
   {label:'All red',cmd:'all red',set:{mode:'manual',ns:'red',ew:'red'},dots:['dr']},
   {label:'All green',cmds:['ns green','ew green'],set:{mode:'manual',ns:'green',ew:'green'},dots:['dg']},
+  {label:'All yellow',cmds:['ns yellow','ew yellow'],set:{mode:'manual',ns:'yellow',ew:'yellow'},dots:['dy']},
+  {label:'All on',cmd:'all on',set:{mode:'manual',ns:'all',ew:'all'},dots:['dr','dy','dg']},
   {label:'NS go',cmd:'ns go',set:{mode:'manual',ns:'green',ew:'red'},dots:['dg']},
   {label:'EW go',cmd:'ew go',set:{mode:'manual',ns:'red',ew:'green'},dots:['dg']}
 ];
@@ -223,7 +226,7 @@ function render(){
     b.classList.toggle('sel',sel);if(m.toggle)b.lastChild.textContent=S.on?'Lights on/off':'Lights are off';}
   for(const b of $('manual').querySelectorAll('button'))b.classList.toggle('sel',S.on&&S.mode==='manual'&&S[b.dataset.d]===b.dataset.c);
   for(const[k,v]of[['tg',S.g],['ty',S.y],['ta',S.a]]){if(document.activeElement!==$(k))$(k).value=v;$(k+'v').textContent=fmt(+$(k).value)}
-  const name=S.mode==='manual'?`Manual · NS ${S.ns} · EW ${S.ew}`:S.mode[0].toUpperCase()+S.mode.slice(1);
+  const name=S.mode==='manual'&&S.ns==='all'&&S.ew==='all'?'All lamps on':S.mode==='manual'?`Manual · NS ${S.ns} · EW ${S.ew}`:S.mode[0].toUpperCase()+S.mode.slice(1);
   $('readout').innerHTML='';const b=document.createElement('b');b.textContent=S.on?name:'Lights off';$('readout').append(b,document.createTextNode(` · green ${fmt(S.g)} · yellow ${fmt(S.y)} · all red ${fmt(S.a)}`));
 }
 
@@ -243,7 +246,7 @@ function faces(){
   for(const p of P){if(x<p[2]*1000)return[p[0],p[1]];x-=p[2]*1000}
   return['red','red'];
 }
-function draw(){const[n,e]=faces();for(const[d,c]of[['ns',n],['ew',e]])for(const[k,cc]of[['R','red'],['Y','yellow'],['G','green']])$(d+k).classList.toggle('on',c===cc)}
+function draw(){const[n,e]=faces();for(const[d,c]of[['ns',n],['ew',e]])for(const[k,cc]of[['R','red'],['Y','yellow'],['G','green']])$(d+k).classList.toggle('on',c===cc||c==='all')}
 setInterval(draw,100);
 
 function liveNote(connected){
@@ -294,12 +297,13 @@ function onLine(line){
   const hold=pending&&Date.now()<pending.until?pending.set:{};
   for(const k in u)if(!(k in hold))S[k]=u[k];
   if(/^Back to defaults/i.test(line)&&!('mode' in hold))S.t0=Date.now();
+  if(/^Unknown: all on/i.test(line)){pending=null;notice('<b>All on</b> needs the updated traffic_light_wifi sketch on the light. Everything else works as before.');send('status')}
   if(/^Wrong PIN/i.test(line))notice('The light says the <b>PIN</b> is wrong. Check it under Internet connection.');
   if((m=line.match(/^Light ID:\s*([0-9a-f]{8})/i))){if(!$('nId').value)$('nId').value=m[1];log('Use this light ID in Internet connection: '+m[1])}
   if(online())setConn(connLabel(),true);render();
 }
 function onState(dv){
-  const t=(typeof dv==='string'?dv:dec.decode(dv)).trim(),m=t.match(/^([rygo])([rygo])([01])([cRYm])\|([\d.]+)\|([\d.]+)\|([\d.]+)/);
+  const t=(typeof dv==='string'?dv:dec.decode(dv)).trim(),m=t.match(/^([rygoa])([rygoa])([01])([cRYm])\|([\d.]+)\|([\d.]+)\|([\d.]+)/);
   if(!m)return;
   const first=!live;
   live={ns:CMAP[m[1]],ew:CMAP[m[2]],mode:m[3]==='1'?MMAP[m[4]]:'off'};lastLive=Date.now();
