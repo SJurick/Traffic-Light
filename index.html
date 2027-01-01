@@ -67,7 +67,7 @@ h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
     <div class="head"><div class="box"><div class="lamp r" id="nsR"></div><div class="lamp y" id="nsY"></div><div class="lamp g" id="nsG"></div></div><span>North–south</span></div>
     <div class="head"><div class="box"><div class="lamp r" id="ewR"></div><div class="lamp y" id="ewY"></div><div class="lamp g" id="ewG"></div></div><span>East–west</span></div>
   </div>
-  <div class="readout" id="readout"><b>Cycle</b> · green 20 s · yellow 3 s · all red 1.5 s</div>
+  <div class="readout" id="readout"><b>Normal Operation</b> · green 20 s · yellow 3 s · all red 1.5 s</div>
   <div class="sample" id="sample">Preview of the settings, not live from the light</div>
 </section>
 
@@ -77,6 +77,7 @@ h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
 .card h2{font-size:18px;margin:0 0 12px;font-weight:800}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .grid.two{grid-template-columns:1fr 1fr}
+.wide{grid-column:1/-1}
 .btn{min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;padding:8px 10px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .btn:active{transform:translateY(1px)}
 .btn.sel{background:var(--amber);color:#1b1400;border-color:var(--amber)}
@@ -197,18 +198,18 @@ const CMAP={r:'red',y:'yellow',g:'green',o:'off',a:'all'},MMAP={c:'cycle',R:'fla
 const S={on:true,mode:'cycle',ns:'red',ew:'red',g:20,y:3,a:1.5,t0:Date.now()};
 
 const MODES=[
-  {label:'Cycle',cmd:'cycle',set:{mode:'cycle'},dots:['dr','dy','dg']},
-  {label:'Lights on/off',cmd:'toggle',toggle:true,dots:['dk']},
+  {label:'Normal Operation',wide:true,cmd:'cycle',set:{mode:'cycle'},dots:['dr','dy','dg']},
+  {label:'All ON',cmd:'all on',set:{mode:'manual',ns:'all',ew:'all'},dots:['dr','dy','dg']},
+  {label:'All OFF',cmd:'off',off:true,set:{on:false},dots:['dk']},
   {label:'Flash red',cmd:'flash red',set:{mode:'flash red'},dots:['dr']},
   {label:'Flash yellow',cmd:'flash yellow',set:{mode:'flash yellow'},dots:['dy']},
   {label:'All red',cmd:'all red',set:{mode:'manual',ns:'red',ew:'red'},dots:['dr']},
   {label:'All green',cmds:['ns green','ew green'],set:{mode:'manual',ns:'green',ew:'green'},dots:['dg']},
-  {label:'All yellow',cmds:['ns yellow','ew yellow'],set:{mode:'manual',ns:'yellow',ew:'yellow'},dots:['dy']},
-  {label:'All on',cmd:'all on',set:{mode:'manual',ns:'all',ew:'all'},dots:['dr','dy','dg']},
+  {label:'All yellow',wide:true,cmds:['ns yellow','ew yellow'],set:{mode:'manual',ns:'yellow',ew:'yellow'},dots:['dy']},
   {label:'NS go',cmd:'ns go',set:{mode:'manual',ns:'green',ew:'red'},dots:['dg']},
   {label:'EW go',cmd:'ew go',set:{mode:'manual',ns:'red',ew:'green'},dots:['dg']}
 ];
-$('modes').innerHTML=MODES.map((m,i)=>`<button class="btn" type="button" data-i="${i}">${m.dots.map(d=>`<span class="dot ${d}"></span>`).join('')}${m.label}</button>`).join('');
+$('modes').innerHTML=MODES.map((m,i)=>`<button class="btn${m.wide?' wide':''}" type="button" data-i="${i}">${m.dots.map(d=>`<span class="dot ${d}"></span>`).join('')}${m.label}</button>`).join('');
 
 const COLORS=[['red','dr'],['yellow','dy'],['green','dg'],['off','dk']];
 $('manual').innerHTML=['ns','ew'].map(d=>`<span class="lbl">${d==='ns'?'North–south':'East–west'}</span>`+COLORS.map(([c,k])=>`<button class="btn" type="button" data-d="${d}" data-c="${c}" aria-label="${d==='ns'?'North–south':'East–west'} ${c}"><span class="dot ${k}"></span>${c[0].toUpperCase()+c.slice(1)}</button>`).join('')).join('');
@@ -220,14 +221,14 @@ function fmt(v){return (Math.round(v*10)/10)+' s'}
 function render(){
   for(const b of $('modes').children){const m=MODES[b.dataset.i];
     let sel=false;
-    if(m.toggle)sel=!S.on;
+    if(m.off)sel=!S.on;
     else if(m.set.mode!=='manual')sel=S.on&&S.mode===m.set.mode;
     else sel=S.on&&S.mode==='manual'&&S.ns===m.set.ns&&S.ew===m.set.ew;
-    b.classList.toggle('sel',sel);if(m.toggle)b.lastChild.textContent=S.on?'Lights on/off':'Lights are off';}
+    b.classList.toggle('sel',sel);}
   for(const b of $('manual').querySelectorAll('button'))b.classList.toggle('sel',S.on&&S.mode==='manual'&&S[b.dataset.d]===b.dataset.c);
   for(const[k,v]of[['tg',S.g],['ty',S.y],['ta',S.a]]){if(document.activeElement!==$(k))$(k).value=v;$(k+'v').textContent=fmt(+$(k).value)}
-  const name=S.mode==='manual'&&S.ns==='all'&&S.ew==='all'?'All lamps on':S.mode==='manual'?`Manual · NS ${S.ns} · EW ${S.ew}`:S.mode[0].toUpperCase()+S.mode.slice(1);
-  $('readout').innerHTML='';const b=document.createElement('b');b.textContent=S.on?name:'Lights off';$('readout').append(b,document.createTextNode(` · green ${fmt(S.g)} · yellow ${fmt(S.y)} · all red ${fmt(S.a)}`));
+  const name=S.mode==='manual'&&S.ns==='all'&&S.ew==='all'?'All ON':S.mode==='cycle'?'Normal Operation':S.mode==='manual'?`Manual · NS ${S.ns} · EW ${S.ew}`:S.mode[0].toUpperCase()+S.mode.slice(1);
+  $('readout').innerHTML='';const b=document.createElement('b');b.textContent=S.on?name:'All OFF';$('readout').append(b,document.createTextNode(` · green ${fmt(S.g)} · yellow ${fmt(S.y)} · all red ${fmt(S.a)}`));
 }
 
 function faces(){
@@ -297,7 +298,7 @@ function onLine(line){
   const hold=pending&&Date.now()<pending.until?pending.set:{};
   for(const k in u)if(!(k in hold))S[k]=u[k];
   if(/^Back to defaults/i.test(line)&&!('mode' in hold))S.t0=Date.now();
-  if(/^Unknown: all on/i.test(line)){pending=null;notice('<b>All on</b> needs the updated traffic_light_wifi sketch on the light. Everything else works as before.');send('status')}
+  if(/^Unknown: all on/i.test(line)){pending=null;notice('<b>All ON</b> needs the updated traffic_light_wifi sketch on the light. Everything else works as before.');send('status')}
   if(/^Wrong PIN/i.test(line))notice('The light says the <b>PIN</b> is wrong. Check it under Internet connection.');
   if((m=line.match(/^Light ID:\s*([0-9a-f]{8})/i))){if(!$('nId').value)$('nId').value=m[1];log('Use this light ID in Internet connection: '+m[1])}
   if(online())setConn(connLabel(),true);render();
@@ -407,7 +408,7 @@ $('wGo').addEventListener('click',()=>{
 });
 $('wStat').addEventListener('click',()=>send('wifi'));
 $('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=MODES[b.dataset.i];
-  if(m.toggle){send('toggle',{on:!S.on})}else{if(!S.on)send('on',{on:true});for(const c of m.cmds||[m.cmd])send(c,m.set)}});
+  if(m.off){send(m.cmd,m.set)}else{if(!S.on)send('on',{on:true});for(const c of m.cmds||[m.cmd])send(c,m.set)}});
 $('manual').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset.d,c=b.dataset.c;
   const set={mode:'manual',[d]:c};if(S.mode!=='manual'){set.ns='red';set.ew='red';set[d]=c}if(!S.on)send('on',{on:true});send(d+' '+c,set)});
 for(const[k,cmd,key]of[['tg','green','g'],['ty','yellow','y'],['ta','allred','a']]){
